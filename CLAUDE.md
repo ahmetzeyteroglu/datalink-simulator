@@ -39,6 +39,10 @@ Ayrıntılar için README.md dosyasına bak.
       count_results_per_frame, build_frame_chart) + main() arayüzü + testler (AppTest dahil)
 - [x] Entegrasyon: uçtan uca deneme; parity'nin kaçırdığı hatalar artık arayüzde
       "BOZUK" uyarısıyla gösteriliyor + test; README'ye çalıştırma/kullanım eklendi
+- [x] Zaman modeli: send_time_ms (bit/bit_rate + 2*propagation_delay); SAW her
+      gönderimde, GBN tur başına bekler; sonuçlarda total_time, total_bits_sent.
+      app.py: compute_efficiency kaldırıldı -> count_correct_bits, compute_metrics
+      (throughput, channel_efficiency), compare_protocols, throughput_sweep + grafikler
 - [ ] Teslim: ekran görüntüleri, rapor, sunum (sıradaki adım)
 - Not: .venv OneDrive içinde; yeniden başlatmadan sonra ilk import (pandas/streamlit)
   birkaç dakika sürebilir, sonrakiler hızlı.

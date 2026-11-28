@@ -8,6 +8,7 @@ from arq import (
     is_frame_valid,
     strip_check_bits,
     transmission_seed,
+    send_time_ms,
     stop_and_wait,
     go_back_n,
 )
@@ -217,3 +218,59 @@ def test_go_back_n_same_seed_same_result():
     first = go_back_n(bits, error_rate=0.05, seed=7)
     second = go_back_n(bits, error_rate=0.05, seed=7)
     assert first == second
+
+
+# ---------------------------------------------------------------------------
+# ZAMAN MODELİ
+# ---------------------------------------------------------------------------
+
+# 16 bit, 1000 bit/s -> 16 ms gönderim + 2 * 50 ms bekleme = 116 ms.
+def test_send_time_ms():
+    assert send_time_ms(16, 1000, 50) == 116.0
+    assert send_time_ms(16, 1000, 0) == 16.0
+
+
+# Kanal hızı 0 ya da gecikme negatif olamaz.
+def test_send_time_ms_invalid():
+    with pytest.raises(ValueError):
+        send_time_ms(16, 0, 50)
+    with pytest.raises(ValueError):
+        send_time_ms(16, 1000, -1)
+
+
+# Stop-and-Wait: "Hi" = 2 çerçeve, her biri 8 veri + 8 CRC = 16 bit.
+# Her gönderim ayrı bekler: 2 * (16 ms + 100 ms) = 232 ms.
+def test_stop_and_wait_time_no_errors():
+    result = stop_and_wait(text_to_bits("Hi"), frame_size=8, error_rate=0.0,
+                           bit_rate=1000, propagation_delay=50)
+    assert result["total_bits_sent"] == 32
+    assert result["total_time"] == 232.0
+
+
+# Go-Back-N: aynı 2 çerçeve tek turda art arda gider, bir kez beklenir:
+# 32 ms + 100 ms = 132 ms. Stop-and-Wait'ten 100 ms (bir bekleme) kısa.
+def test_go_back_n_time_no_errors():
+    result = go_back_n(text_to_bits("Hi"), frame_size=8, window_size=4, error_rate=0.0,
+                       bit_rate=1000, propagation_delay=50)
+    assert result["total_bits_sent"] == 32
+    assert result["total_time"] == 132.0
+
+
+# Tekrar gönderimler de kanaldan geçen bite ve süreye eklenmeli.
+def test_retransmissions_count_in_bits_and_time():
+    result = stop_and_wait([1, 0, 1, 1], frame_size=4, error_rate=1.0,
+                           method="parity", max_attempts=3,
+                           bit_rate=1000, propagation_delay=10)
+    # 3 deneme * 5 bit = 15 bit; 3 * (5 ms + 20 ms) = 75 ms
+    assert result["total_bits_sent"] == 15
+    assert result["total_time"] == 75.0
+
+
+# Pencere 1 olunca süre de Stop-and-Wait ile aynı olmalı.
+def test_go_back_n_window_one_same_time_as_stop_and_wait():
+    bits = text_to_bits("Merhaba")
+    gbn = go_back_n(bits, window_size=1, error_rate=0.05, seed=7,
+                    bit_rate=1000, propagation_delay=50)
+    saw = stop_and_wait(bits, error_rate=0.05, seed=7,
+                        bit_rate=1000, propagation_delay=50)
+    assert gbn["total_time"] == saw["total_time"]

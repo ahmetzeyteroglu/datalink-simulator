@@ -70,6 +70,19 @@ def transmission_seed(seed, transmission_count):
     return seed + transmission_count
 
 
+# Bir gönderimin süresini milisaniye olarak hesaplar.
+#   Gönderim süresi : bitleri kanala koymak  = bit_count / bit_rate
+#   Bekleme süresi  : bit karşıya varır, cevap (ACK/NAK) geri döner = 2 * propagation_delay
+# Basitleştirme: ACK/NAK mesajlarının kendi gönderim süresi ihmal edilir.
+# Örnek: send_time_ms(16, 1000, 50) -> 16 ms + 100 ms = 116.0
+def send_time_ms(bit_count, bit_rate, propagation_delay):
+    if bit_rate <= 0:
+        raise ValueError("Kanal hızı 0'dan büyük olmalı.")
+    if propagation_delay < 0:
+        raise ValueError("Yayılma gecikmesi negatif olamaz.")
+    return bit_count * 1000 / bit_rate + 2 * propagation_delay
+
+
 # ---------------------------------------------------------------------------
 # STOP-AND-WAIT
 # ---------------------------------------------------------------------------
@@ -83,13 +96,20 @@ def transmission_seed(seed, transmission_count):
 #   "received_bits"       : alıcının kabul ettiği veri bitleri
 #   "log"                 : her gönderimin kaydı, ör. {"frame": 0, "attempt": 1, "result": "ACK"}
 #   "total_transmissions" : kanaldan toplam kaç çerçeve geçti
+#   "total_bits_sent"     : kanaldan geçen toplam bit (kontrol bitleri ve tekrarlar dahil)
+#   "total_time"          : iletimin toplam süresi (ms)
 #   "success"             : tüm çerçeveler teslim edildiyse True
+#
+# Zaman: her gönderimden sonra cevap beklenir, yani HER gönderim bir
+# gidiş-dönüş süresi öder. bit_rate: bit/s, propagation_delay: ms.
 def stop_and_wait(bits, frame_size=8, error_rate=0.0, method="crc",
-                  max_attempts=10, seed=None):
+                  max_attempts=10, seed=None, bit_rate=1000, propagation_delay=0.0):
     frames = split_into_frames(bits, frame_size)
     received_bits = []
     log = []
     transmission_count = 0
+    total_bits_sent = 0
+    total_time = 0.0
     success = True
 
     for frame_number in range(len(frames)):
@@ -103,6 +123,9 @@ def stop_and_wait(bits, frame_size=8, error_rate=0.0, method="crc",
             received_frame = transmit(frame, error_rate,
                                       transmission_seed(seed, transmission_count))
             transmission_count += 1
+            total_bits_sent += len(frame)
+            # Çerçeveyi gönder ve cevabı bekle: her denemede tam süre ödenir.
+            total_time += send_time_ms(len(frame), bit_rate, propagation_delay)
             is_valid = is_frame_valid(received_frame, method)
 
             if is_valid:
@@ -125,6 +148,8 @@ def stop_and_wait(bits, frame_size=8, error_rate=0.0, method="crc",
         "received_bits": received_bits,
         "log": log,
         "total_transmissions": transmission_count,
+        "total_bits_sent": total_bits_sent,
+        "total_time": total_time,
         "success": success,
     }
 
@@ -146,8 +171,13 @@ def stop_and_wait(bits, frame_size=8, error_rate=0.0, method="crc",
 # Dönen sözlük, stop_and_wait ile aynıdır; ek olarak:
 #   "rounds" : kaç tur gönderim yapıldığı
 #   "log"    : ör. {"round": 1, "frame": 2, "result": "DISCARD"}
+#
+# Zaman: bir turda penceredeki çerçeveler art arda kanala konur ve cevap
+# TUR BAŞINA BİR KEZ beklenir. Go-Back-N'in Stop-and-Wait'e üstünlüğü budur:
+# beklerken kanal boş kalmaz. (Basitleştirme: gerçek protokolde gönderici
+# hatayı tur bitmeden öğrenebilir; bu model GBN'i biraz yavaş gösterir.)
 def go_back_n(bits, frame_size=8, window_size=4, error_rate=0.0, method="crc",
-              max_attempts=10, seed=None):
+              max_attempts=10, seed=None, bit_rate=1000, propagation_delay=0.0):
     if window_size <= 0:
         raise ValueError("Pencere boyutu 0'dan büyük olmalı.")
 
@@ -159,6 +189,8 @@ def go_back_n(bits, frame_size=8, window_size=4, error_rate=0.0, method="crc",
     received_bits = []
     log = []
     transmission_count = 0
+    total_bits_sent = 0
+    total_time = 0.0
     success = True
     base = 0             # penceredeki ilk (henüz ACK almamış) çerçeve
     base_attempts = 0    # base çerçevesi kaç turdur geçemiyor
@@ -169,12 +201,14 @@ def go_back_n(bits, frame_size=8, window_size=4, error_rate=0.0, method="crc",
         window_end = min(base + window_size, len(frames))
         expected_frame = base   # alıcının sıradaki beklediği çerçeve
         error_found = False     # bu turda bozuk çerçeve görüldü mü
+        round_bits = 0          # bu turda kanala konan bit sayısı
 
         # Penceredeki çerçeveleri cevap beklemeden art arda gönder.
         for frame_number in range(base, window_end):
             received_frame = transmit(frames[frame_number], error_rate,
                                       transmission_seed(seed, transmission_count))
             transmission_count += 1
+            round_bits += len(frames[frame_number])
 
             if error_found:
                 # Önceki bir çerçeve bozuktu: sıra bozulmasın diye bu çerçeve atılır.
@@ -190,6 +224,10 @@ def go_back_n(bits, frame_size=8, window_size=4, error_rate=0.0, method="crc",
                 result = "NAK"
 
             log.append({"round": round_number, "frame": frame_number, "result": result})
+
+        # Turun süresi: tüm pencereyi kanala koyma süresi + bir kez cevap bekleme.
+        total_bits_sent += round_bits
+        total_time += send_time_ms(round_bits, bit_rate, propagation_delay)
 
         # Bu turda hiç ilerleme olmadıysa base çerçevesi yine geçemedi demektir.
         if expected_frame == base:
@@ -207,6 +245,8 @@ def go_back_n(bits, frame_size=8, window_size=4, error_rate=0.0, method="crc",
         "received_bits": received_bits,
         "log": log,
         "total_transmissions": transmission_count,
+        "total_bits_sent": total_bits_sent,
+        "total_time": total_time,
         "rounds": round_number,
         "success": success,
     }

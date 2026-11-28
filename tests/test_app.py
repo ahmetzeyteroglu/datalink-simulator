@@ -11,9 +11,14 @@ APP_PATH = "../app.py"
 from app import (
     run_simulation,
     received_text,
-    compute_efficiency,
+    count_correct_bits,
+    compute_metrics,
+    compare_protocols,
+    throughput_sweep,
     count_results_per_frame,
     build_frame_chart,
+    build_comparison_chart,
+    build_sweep_chart,
 )
 
 
@@ -54,16 +59,80 @@ def test_received_text_empty():
     assert received_text([]) == ""
 
 
-# Verimlilik = ACK sayısı / toplam gönderim.
-def test_compute_efficiency():
-    log = [{"result": "NAK"}, {"result": "ACK"}, {"result": "DISCARD"}, {"result": "ACK"}]
-    assert compute_efficiency(log) == 0.5
+# Fonksiyonun yorumundaki örnek: ilk çerçeve doğru, ikincisinde 1 bit bozuk.
+def test_count_correct_bits_example():
+    sent = [1, 0, 1, 1, 0, 0, 1, 0]
+    received = [1, 0, 1, 1, 0, 1, 1, 0]
+    assert count_correct_bits(sent, received, 4) == 4
 
 
-# Hatasız iletimde verimlilik yüzde 100, boş log'da 0 olmalı.
-def test_compute_efficiency_edge_cases():
-    assert compute_efficiency([{"result": "ACK"}, {"result": "ACK"}]) == 1.0
-    assert compute_efficiency([]) == 0.0
+# Gelmeyen çerçeveler sayılmaz; hepsi doğruysa tüm bitler sayılır.
+def test_count_correct_bits_partial_and_full():
+    sent = [1, 0, 1, 1, 0, 0, 1, 0]
+    assert count_correct_bits(sent, [1, 0, 1, 1], 4) == 4
+    assert count_correct_bits(sent, sent, 4) == 8
+    assert count_correct_bits(sent, [], 4) == 0
+
+
+# Fonksiyonun yorumundaki örnek: 16 bit doğru, 32 bit gönderildi, 200 ms.
+def test_compute_metrics_example():
+    sent = text_to_bits("Hi")
+    result = {"received_bits": sent, "total_time": 200.0, "total_bits_sent": 32}
+    metrics = compute_metrics(sent, result, 8)
+
+    assert metrics["correct_bits"] == 16
+    assert metrics["throughput"] == 80.0
+    assert metrics["channel_efficiency"] == 0.5
+
+
+# Hiç gönderim yoksa sıfıra bölme hatası olmamalı.
+def test_compute_metrics_zero_time():
+    result = {"received_bits": [], "total_time": 0.0, "total_bits_sent": 0}
+    metrics = compute_metrics([], result, 8)
+    assert metrics["throughput"] == 0.0
+    assert metrics["channel_efficiency"] == 0.0
+
+
+# CRC-8 ile 8 bitlik çerçevede, hatasız kanalda bile kanalın yarısı kontrol bitine gider.
+def test_channel_efficiency_counts_check_bits():
+    bits = text_to_bits("Hi")
+    crc = run_simulation(bits, "Stop-and-Wait", "crc", 0.0, 8, 4, 10, 1)
+    parity = run_simulation(bits, "Stop-and-Wait", "parity", 0.0, 8, 4, 10, 1)
+
+    assert compute_metrics(bits, crc, 8)["channel_efficiency"] == 0.5        # 8 / 16
+    assert compute_metrics(bits, parity, 8)["channel_efficiency"] == 8 / 9   # 8 / 9
+
+
+# Bozuk teslim edilen çerçeve "doğru bit" sayılmamalı.
+# (Go-Back-N + parity + %2 hata + seed 1 -> bir çerçeve fark edilmeden bozuk gelir.)
+def test_metrics_ignore_corrupted_delivery():
+    bits = text_to_bits("Merhaba")
+    result = run_simulation(bits, "Go-Back-N", "parity", 0.02, 8, 4, 10, 1)
+
+    assert result["success"] is True
+    assert result["received_bits"] != bits
+    assert compute_metrics(bits, result, 8)["correct_bits"] < len(bits)
+
+
+# Gecikme varken Go-Back-N daha kısa sürede bitirmeli ve throughput'u daha yüksek olmalı.
+def test_compare_protocols_go_back_n_faster_with_delay():
+    bits = text_to_bits("Merhaba")
+    comparison = compare_protocols(bits, "crc", 0.0, 8, 4, 10, 1, 1000, 50)
+
+    assert comparison["Go-Back-N"]["total_time"] < comparison["Stop-and-Wait"]["total_time"]
+    assert comparison["Go-Back-N"]["throughput"] > comparison["Stop-and-Wait"]["throughput"]
+
+
+# Ortalama eğrisi: her protokol için hata oranı kadar değer olmalı;
+# hatasız kanalda throughput, hata oranı yüksekken olandan büyük olmalı.
+def test_throughput_sweep_shape():
+    bits = text_to_bits("Hi")
+    error_rates = [0.0, 0.05, 0.1]
+    sweep = throughput_sweep(bits, "crc", 8, 4, 10, 1000, 50, error_rates, runs=5)
+
+    for protocol in ["Stop-and-Wait", "Go-Back-N"]:
+        assert len(sweep[protocol]) == 3
+        assert sweep[protocol][0] > sweep[protocol][2]
 
 
 # Fonksiyonun yorumundaki örnek.
@@ -110,6 +179,29 @@ def test_build_frame_chart():
     assert figure.layout.barmode == "stack"
     assert list(figure.data[0].y) == [1, 1]     # ilk parça ACK
     assert list(figure.data[1].y) == [1, 0]     # ikinci parça NAK
+
+
+# Karşılaştırma grafiğinde her protokol için bir çubuk olmalı.
+def test_build_comparison_chart():
+    comparison = {
+        "Stop-and-Wait": {"total_time": 500.0},
+        "Go-Back-N": {"total_time": 200.0},
+    }
+    figure = build_comparison_chart(comparison, "total_time", "Süre", "ms")
+
+    assert len(figure.data) == 2
+    assert list(figure.data[0].y) == [500.0]
+    assert list(figure.data[1].y) == [200.0]
+
+
+# Eğri grafiğinde x ekseni yüzde olarak çizilmeli.
+def test_build_sweep_chart():
+    sweep = {"Stop-and-Wait": [100, 50], "Go-Back-N": [200, 80]}
+    figure = build_sweep_chart([0.0, 0.05], sweep)
+
+    assert len(figure.data) == 2
+    assert list(figure.data[0].x) == [0.0, 5.0]
+    assert list(figure.data[1].y) == [200, 80]
 
 
 # ---------------------------------------------------------------------------

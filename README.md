@@ -41,14 +41,38 @@ Sol menüden ayarları değiştirin; sonuçlar anında yenilenir.
 | Pencere boyutu | Go-Back-N'de cevap beklemeden gönderilen çerçeve sayısı |
 | En fazla deneme | Bir çerçeve bu kadar denemede geçemezse iletim durur |
 | Sabit seed | Aynı ayarlarla aynı sonucu almak için (sunumda kullanışlı) |
+| Kanal hızı | Saniyede kanala konabilen bit sayısı |
+| Yayılma gecikmesi | Bir bitin karşı tarafa varma süresi (tek yön) |
+
+## Ölçütler
+
+| Ölçüt | Tanım |
+|-------|-------|
+| Toplam süre | Tüm gönderimler + cevap beklemeleri (ms) |
+| Throughput | Alıcıya **doğru** ulaşan veri biti / toplam süre (bit/s) |
+| Kanal verimi | Doğru ulaşan veri biti / kanaldan geçen toplam bit |
+
+Bozuk teslim edilen çerçeveler "doğru bit" sayılmaz. Kontrol bitleri (CRC-8
+için çerçeve başına 8 bit) ve tekrar gönderimler kanal verimini düşürür.
+
+**Zaman modeli:** bir gönderimin süresi = `bit sayısı / kanal hızı + 2 × yayılma
+gecikmesi`. Stop-and-Wait bu süreyi her çerçevede öder. Go-Back-N bir turda
+penceredeki çerçeveleri art arda gönderip tur başına bir kez bekler.
 
 Denemeye değer senaryolar:
 
+- **Go-Back-N'in üstünlüğü:** yayılma gecikmesini 0'dan 200 ms'ye çıkarın.
+  Gecikme 0 iken iki protokol aynı sürede biter; gecikme arttıkça Go-Back-N
+  belirgin şekilde hızlanır (karşılaştırma grafikleri).
+- **Go-Back-N'in bedeli:** hata oranını artırın; gri (DISCARD) parçalar
+  çoğalır, kanal verimi düşer. Throughput eğrisinde iki protokol yüksek hata
+  oranında birbirine yaklaşır.
 - **Parity'nin zayıflığı:** Go-Back-N, Parity, %2 hata, seed 1 → mesaj bozuk
   teslim edilir, çünkü parity çift sayıda bit hatasını göremez. Aynı ayarlarla
   CRC-8 seçince mesaj doğru gelir.
-- **Go-Back-N'in bedeli:** hata oranını artırın; grafikte gri (DISCARD)
-  parçalar çoğalır ve verimlilik düşer.
+- **CRC'nin maliyeti:** 8 bitlik çerçevede CRC-8 kanalın yarısını kullanır
+  (kanal verimi en fazla %50 = 8/16). Çerçeve boyutunu 64 bite çıkarınca bu
+  sınır yaklaşık %89'a (64/72) yükselir.
 - **Pencere = 1:** Go-Back-N, Stop-and-Wait ile aynı sonucu verir.
 
 ## Modüller
