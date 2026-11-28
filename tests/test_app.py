@@ -136,6 +136,21 @@ def test_app_shows_window_slider_for_go_back_n():
     assert "Pencere boyutu" in slider_labels
 
 
+# Parity çift bit hatasını kaçırınca mesaj bozuk teslim edilir.
+# Bu durumda yeşil "başarılı" kutusu değil, uyarı gösterilmeli.
+# (Go-Back-N + parity + %2 hata + seed 1 -> "Merhaba" yerine "Merha&a" gelir.)
+def test_app_warns_on_undetected_error():
+    app = AppTest.from_file(APP_PATH).run(timeout=60)
+    app.sidebar.radio[0].set_value("Go-Back-N")
+    app.sidebar.radio[1].set_value("Parity (çift)")
+    app.sidebar.number_input[1].set_value(1)      # seed
+    app.run(timeout=60)
+
+    assert len(app.exception) == 0
+    assert len(app.success) == 0
+    assert "BOZUK" in app.warning[0].value
+
+
 # Mesaj boşsa uyarı gösterilmeli, simülasyon çalışmamalı.
 def test_app_empty_message_warning():
     app = AppTest.from_file(APP_PATH).run(timeout=60)

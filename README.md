@@ -14,10 +14,42 @@ pip install -r requirements.txt
 
 ## Çalıştırma
 
+Proje klasöründe bir terminal açın (VS Code: `Ctrl+ö` veya Terminal → New Terminal):
+
 ```powershell
-pytest                 # testleri çalıştırır
-streamlit run app.py   # arayüzü açar
+.venv\Scripts\python.exe -m streamlit run app.py   # arayüzü açar
+.venv\Scripts\python.exe -m pytest -v              # testleri çalıştırır
 ```
+
+Arayüz tarayıcıda `http://localhost:8501` adresinde açılır. Kapatmak için
+terminalde `Ctrl+C` basın.
+
+> Not: Bilgisayar yeniden başlatıldıktan sonra ilk açılış birkaç dakika
+> sürebilir (paketler ilk kez yükleniyor). Sonraki açılışlar birkaç saniyedir.
+
+## Kullanım
+
+Sol menüden ayarları değiştirin; sonuçlar anında yenilenir.
+
+| Ayar | Ne işe yarar |
+|------|--------------|
+| Mesaj | Gönderilecek metin |
+| Protokol | Stop-and-Wait veya Go-Back-N |
+| Hata kontrol yöntemi | CRC-8 veya çift parity |
+| Bit hata olasılığı | Kanalda her bitin bozulma olasılığı |
+| Çerçeve boyutu | Her çerçevedeki veri biti sayısı |
+| Pencere boyutu | Go-Back-N'de cevap beklemeden gönderilen çerçeve sayısı |
+| En fazla deneme | Bir çerçeve bu kadar denemede geçemezse iletim durur |
+| Sabit seed | Aynı ayarlarla aynı sonucu almak için (sunumda kullanışlı) |
+
+Denemeye değer senaryolar:
+
+- **Parity'nin zayıflığı:** Go-Back-N, Parity, %2 hata, seed 1 → mesaj bozuk
+  teslim edilir, çünkü parity çift sayıda bit hatasını göremez. Aynı ayarlarla
+  CRC-8 seçince mesaj doğru gelir.
+- **Go-Back-N'in bedeli:** hata oranını artırın; grafikte gri (DISCARD)
+  parçalar çoğalır ve verimlilik düşer.
+- **Pencere = 1:** Go-Back-N, Stop-and-Wait ile aynı sonucu verir.
 
 ## Modüller
 

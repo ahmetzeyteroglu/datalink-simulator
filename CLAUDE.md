@@ -37,7 +37,9 @@ Ayrıntılar için README.md dosyasına bak.
 - [x] arq.py: go_back_n (tur tabanlı; log'da ACK/NAK/DISCARD, sonuçta "rounds") + testler
 - [x] app.py: hesap fonksiyonları (run_simulation, received_text, compute_efficiency,
       count_results_per_frame, build_frame_chart) + main() arayüzü + testler (AppTest dahil)
-- [ ] Entegrasyon / teslim (README, ekran görüntüleri, rapor) (sıradaki adım)
+- [x] Entegrasyon: uçtan uca deneme; parity'nin kaçırdığı hatalar artık arayüzde
+      "BOZUK" uyarısıyla gösteriliyor + test; README'ye çalıştırma/kullanım eklendi
+- [ ] Teslim: ekran görüntüleri, rapor, sunum (sıradaki adım)
 - Not: .venv OneDrive içinde; yeniden başlatmadan sonra ilk import (pandas/streamlit)
   birkaç dakika sürebilir, sonrakiler hızlı.
 - GitHub: https://github.com/insidethematrix/datalink-simulator (main dalı)

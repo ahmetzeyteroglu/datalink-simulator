@@ -10,6 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from encoding import text_to_bits, bits_to_text
+from channel import find_error_positions
 from arq import split_into_frames, stop_and_wait, go_back_n
 
 
@@ -170,11 +171,17 @@ def main():
     # --- Alınan mesaj ---
     st.subheader("Alınan mesaj")
     text = received_text(result["received_bits"])
-    if result["success"]:
-        st.success(text)
-    else:
+    if not result["success"]:
         st.error("Bir çerçeve deneme hakkı içinde geçemedi, iletim durduruldu. "
                  f"Gelen kısım: \"{text}\"")
+    elif result["received_bits"] == bits:
+        st.success(text)
+    else:
+        # Protokol "teslim edildi" diyor ama veri bozuk: hata kontrolü bazı hataları kaçırdı.
+        wrong_bits = find_error_positions(bits, result["received_bits"])
+        st.warning(f"Mesaj teslim edildi ama BOZUK: \"{text}\"\n\n"
+                   f"{len(wrong_bits)} bit hatalı geldi ve hata kontrolü bunları yakalayamadı. "
+                   "Parity çift sayıda bit hatasını göremez; CRC-8 ile deneyin.")
 
     # --- Grafik ---
     counts = count_results_per_frame(result["log"], frame_count)
