@@ -42,7 +42,7 @@ Ayrıntılar için README.md dosyasına bak.
 - [ ] Teslim: ekran görüntüleri, rapor, sunum (sıradaki adım)
 - Not: .venv OneDrive içinde; yeniden başlatmadan sonra ilk import (pandas/streamlit)
   birkaç dakika sürebilir, sonrakiler hızlı.
-- GitHub: https://github.com/insidethematrix/datalink-simulator (main dalı)
+- GitHub: https://github.com/ahmetzeyteroglu/datalink-simulator (main dalı)
 
 ## Çalışma şekli
 - Bitler 0/1 tamsayı listesi olarak tutulur (ör. [0, 1, 0, 0, 0, 0, 0, 1]).
