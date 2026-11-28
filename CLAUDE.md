@@ -34,8 +34,8 @@ Ayrıntılar için README.md dosyasına bak.
       crc_remainder/add_crc/check_crc (CRC8_POLY varsayılan, CRC3_POLY elle örnek) + testler
 - [x] arq.py: yardımcılar (split_into_frames, protect_frame, is_frame_valid,
       strip_check_bits, transmission_seed) + stop_and_wait + testler
-- [ ] arq.py: go_back_n (sıradaki adım)
-- [ ] app.py
+- [x] arq.py: go_back_n (tur tabanlı; log'da ACK/NAK/DISCARD, sonuçta "rounds") + testler
+- [ ] app.py (sıradaki adım)
 - GitHub: https://github.com/insidethematrix/datalink-simulator (main dalı)
 
 ## Çalışma şekli

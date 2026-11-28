@@ -127,3 +127,86 @@ def stop_and_wait(bits, frame_size=8, error_rate=0.0, method="crc",
         "total_transmissions": transmission_count,
         "success": success,
     }
+
+
+# ---------------------------------------------------------------------------
+# GO-BACK-N
+# ---------------------------------------------------------------------------
+
+# Go-Back-N: gönderici cevap beklemeden window_size kadar çerçeveyi art arda yollar.
+# Alıcı çerçeveleri yalnızca SIRAYLA kabul eder:
+#   Sağlam ve sırası gelmiş çerçeve -> ACK, veri kabul edilir.
+#   Bozuk çerçeve                   -> NAK, bu turda sonrakiler atılır (DISCARD).
+# Sonraki turda gönderici bozuk çerçeveye geri döner ve oradan devam eder.
+# Penceredeki ilk çerçeve max_attempts tur üst üste geçemezse iletim durdurulur.
+#
+# Basitleştirme: zamanlayıcı yerine "tur" kullanıyoruz. Her turda pencerenin
+# tamamı gönderilir, sonra alıcının kararlarına göre pencere kaydırılır.
+#
+# Dönen sözlük, stop_and_wait ile aynıdır; ek olarak:
+#   "rounds" : kaç tur gönderim yapıldığı
+#   "log"    : ör. {"round": 1, "frame": 2, "result": "DISCARD"}
+def go_back_n(bits, frame_size=8, window_size=4, error_rate=0.0, method="crc",
+              max_attempts=10, seed=None):
+    if window_size <= 0:
+        raise ValueError("Pencere boyutu 0'dan büyük olmalı.")
+
+    # Çerçeveleri baştan hazırlıyoruz; tekrar gönderimde aynıları kullanılacak.
+    frames = []
+    for data in split_into_frames(bits, frame_size):
+        frames.append(protect_frame(data, method))
+
+    received_bits = []
+    log = []
+    transmission_count = 0
+    success = True
+    base = 0             # penceredeki ilk (henüz ACK almamış) çerçeve
+    base_attempts = 0    # base çerçevesi kaç turdur geçemiyor
+    round_number = 0
+
+    while base < len(frames):
+        round_number += 1
+        window_end = min(base + window_size, len(frames))
+        expected_frame = base   # alıcının sıradaki beklediği çerçeve
+        error_found = False     # bu turda bozuk çerçeve görüldü mü
+
+        # Penceredeki çerçeveleri cevap beklemeden art arda gönder.
+        for frame_number in range(base, window_end):
+            received_frame = transmit(frames[frame_number], error_rate,
+                                      transmission_seed(seed, transmission_count))
+            transmission_count += 1
+
+            if error_found:
+                # Önceki bir çerçeve bozuktu: sıra bozulmasın diye bu çerçeve atılır.
+                result = "DISCARD"
+            elif is_frame_valid(received_frame, method):
+                # Sağlam ve sırası gelmiş: alıcı kabul eder.
+                result = "ACK"
+                received_bits.extend(strip_check_bits(received_frame, method))
+                expected_frame += 1
+            else:
+                # Bozuk geldi: NAK gönder, bu turda sonraki çerçeveler atılacak.
+                error_found = True
+                result = "NAK"
+
+            log.append({"round": round_number, "frame": frame_number, "result": result})
+
+        # Bu turda hiç ilerleme olmadıysa base çerçevesi yine geçemedi demektir.
+        if expected_frame == base:
+            base_attempts += 1
+            if base_attempts >= max_attempts:
+                success = False
+                break
+        else:
+            base_attempts = 0
+
+        # Pencereyi kaydır: gönderici bir sonraki turda buradan başlar ("go back").
+        base = expected_frame
+
+    return {
+        "received_bits": received_bits,
+        "log": log,
+        "total_transmissions": transmission_count,
+        "rounds": round_number,
+        "success": success,
+    }

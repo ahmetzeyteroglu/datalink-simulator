@@ -9,6 +9,7 @@ from arq import (
     strip_check_bits,
     transmission_seed,
     stop_and_wait,
+    go_back_n,
 )
 
 
@@ -121,4 +122,98 @@ def test_stop_and_wait_same_seed_same_result():
     bits = text_to_bits("Merhaba")
     first = stop_and_wait(bits, error_rate=0.05, seed=7)
     second = stop_and_wait(bits, error_rate=0.05, seed=7)
+    assert first == second
+
+
+# ---------------------------------------------------------------------------
+# GO-BACK-N
+# ---------------------------------------------------------------------------
+
+# Hatasız kanal: 4 çerçevenin hepsi tek turda ACK alır.
+def test_go_back_n_no_errors():
+    bits = text_to_bits("Hi")          # 16 bit -> 4'lük 4 çerçeve
+    result = go_back_n(bits, frame_size=4, window_size=4, error_rate=0.0)
+
+    assert result["success"] is True
+    assert result["received_bits"] == bits
+    assert result["total_transmissions"] == 4
+    assert result["rounds"] == 1
+    for entry in result["log"]:
+        assert entry["result"] == "ACK"
+
+
+# Pencere 2 ise 4 çerçeve 2 turda gönderilir.
+def test_go_back_n_window_slides():
+    bits = text_to_bits("Hi")
+    result = go_back_n(bits, frame_size=4, window_size=2, error_rate=0.0)
+
+    assert result["rounds"] == 2
+    assert result["log"][2] == {"round": 2, "frame": 2, "result": "ACK"}
+
+
+# Pencere boyutu 0 olamaz.
+def test_go_back_n_invalid_window():
+    with pytest.raises(ValueError):
+        go_back_n([1, 0, 1, 1], window_size=0)
+
+
+# Her bit bozulursa (parity hep yakalar): her turda frame 0 NAK, frame 1 DISCARD.
+# 3 tur üst üste ilerleme olmayınca iletim durur.
+def test_go_back_n_gives_up():
+    result = go_back_n([1, 0, 1, 1, 0, 0, 1, 0], frame_size=4, window_size=2,
+                       error_rate=1.0, method="parity", max_attempts=3)
+
+    assert result["success"] is False
+    assert result["received_bits"] == []
+    assert result["rounds"] == 3
+    assert result["total_transmissions"] == 6
+    assert result["log"][0] == {"round": 1, "frame": 0, "result": "NAK"}
+    assert result["log"][1] == {"round": 1, "frame": 1, "result": "DISCARD"}
+
+
+# Gürültülü kanal: tekrar gönderimler olur ama mesaj eksiksiz ve sırayla ulaşır.
+def test_go_back_n_with_noise():
+    bits = [1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 1]
+    result = go_back_n(bits, frame_size=4, window_size=4, error_rate=0.05,
+                       method="crc", seed=1)
+
+    assert result["success"] is True
+    assert result["received_bits"] == bits
+    assert result["total_transmissions"] > 4
+
+
+# Go-Back-N kuralı: bir turda NAK görüldükten sonra o turdaki her çerçeve DISCARD olmalı.
+def test_go_back_n_discards_after_nak():
+    bits = text_to_bits("Merhaba")
+    result = go_back_n(bits, frame_size=8, window_size=4, error_rate=0.05, seed=1)
+
+    current_round = 0
+    nak_seen = False
+    for entry in result["log"]:
+        # Yeni tura geçince bayrağı sıfırla.
+        if entry["round"] != current_round:
+            current_round = entry["round"]
+            nak_seen = False
+        if nak_seen:
+            assert entry["result"] == "DISCARD"
+        if entry["result"] == "NAK":
+            nak_seen = True
+
+
+# Pencere 1 olunca Go-Back-N, Stop-and-Wait ile aynı şekilde çalışmalı.
+def test_go_back_n_window_one_equals_stop_and_wait():
+    bits = text_to_bits("Merhaba")
+    gbn = go_back_n(bits, window_size=1, error_rate=0.05, seed=7)
+    saw = stop_and_wait(bits, error_rate=0.05, seed=7)
+
+    assert gbn["received_bits"] == saw["received_bits"]
+    assert gbn["total_transmissions"] == saw["total_transmissions"]
+    assert gbn["success"] == saw["success"]
+
+
+# Aynı seed ile çalıştırınca sonuç birebir aynı olmalı.
+def test_go_back_n_same_seed_same_result():
+    bits = text_to_bits("Merhaba")
+    first = go_back_n(bits, error_rate=0.05, seed=7)
+    second = go_back_n(bits, error_rate=0.05, seed=7)
     assert first == second
