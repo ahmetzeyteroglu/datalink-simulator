@@ -62,11 +62,15 @@ penceredeki çerçeveleri art arda gönderip tur başına bir kez bekler.
 Denemeye değer senaryolar:
 
 - **Go-Back-N'in üstünlüğü:** yayılma gecikmesini 0'dan 200 ms'ye çıkarın.
-  Gecikme 0 iken iki protokol aynı sürede biter; gecikme arttıkça Go-Back-N
-  belirgin şekilde hızlanır (karşılaştırma grafikleri).
+  Gecikme arttıkça Go-Back-N belirgin şekilde öne geçer (karşılaştırma
+  grafikleri). Gecikme 0 iken ise hata varsa Stop-and-Wait daha iyidir:
+  beklenecek bir şey olmadığı için GBN'in avantajı kalmaz, yalnızca atılan
+  (DISCARD) çerçevelerin maliyeti kalır. Hatasız kanalda ikisi eşittir.
 - **Go-Back-N'in bedeli:** hata oranını artırın; gri (DISCARD) parçalar
-  çoğalır, kanal verimi düşer. Throughput eğrisinde iki protokol yüksek hata
-  oranında birbirine yaklaşır.
+  çoğalır, kanal verimi düşer. 50 ms gecikmede yaklaşık %8 hatadan sonra
+  Go-Back-N, Stop-and-Wait'in gerisine düşer. Bunun bir kısmı modelin
+  basitleştirmesinden gelir: modelde gönderici hatayı tur bitince öğrenir,
+  gerçek protokol daha erken öğrenir.
 - **Parity'nin zayıflığı:** Go-Back-N, Parity, %2 hata, seed 1 → mesaj bozuk
   teslim edilir, çünkü parity çift sayıda bit hatasını göremez. Aynı ayarlarla
   CRC-8 seçince mesaj doğru gelir.
@@ -84,7 +88,38 @@ Denemeye değer senaryolar:
 | `error_control.py` | Parity ve CRC ile hata tespiti |
 | `arq.py` | Stop-and-Wait ve Go-Back-N protokolleri |
 | `app.py` | Streamlit arayüzü (Plotly grafikleri) |
+| `experiments.py` | Rapordaki deneyler (CSV + PNG üretir) |
+| `results/` | `experiments.py` çıktıları |
 | `tests/` | pytest testleri |
+
+## Deneyler (rapor sonuçları)
+
+Rapordaki tablo ve grafikler `experiments.py` ile üretilir:
+
+```powershell
+.venv\Scripts\python.exe experiments.py   # yaklaşık 1 dakika sürer
+```
+
+Her nokta, birbirinden uzak 300 farklı seed ile yapılan çalıştırmaların
+ortalamasıdır. Betik her çalıştırmada aynı sonuçları verir. Ortak ayarlar:
+400 bitlik mesaj, 1000 bit/s, 50 ms yayılma gecikmesi, 8 bitlik çerçeve,
+Go-Back-N için pencere 4.
+
+| Deney | Soru | Çıktı |
+|-------|------|-------|
+| 1 | Stop-and-Wait simülasyonu teorik throughput ile örtüşüyor mu? | `results/exp1_theory.csv`, `.png` |
+| 2 | Parity ve CRC-8 hatayı ne sıklıkla kaçırıyor? | `results/exp2_detection.csv`, `.png` |
+| 3 | Yayılma gecikmesi protokolleri nasıl etkiliyor? | `results/exp3_delay.csv`, `.png` |
+| 4 | Çerçeve boyutunun throughput ve kanal verimine etkisi | `results/exp4_frame_size.csv` |
+
+Öne çıkan sonuçlar:
+
+- Stop-and-Wait simülasyonu teoriyle örtüşüyor; her noktada fark 0.3 bit/s'nin
+  altında (ör. %2 hatada 49.8'e karşı 49.9 bit/s).
+- %2 hatada parity mesajların %50'sini fark edilmeden bozuk teslim ediyor;
+  CRC-8'de bu oran %0.
+- Gecikme 0 iken Stop-and-Wait daha iyi (%1 hatada 424'e karşı 345 bit/s);
+  50 ms'de Go-Back-N 2.3 kat, 200 ms'de 2.8 kat daha yüksek throughput veriyor.
 
 ## Yol Haritası (20 gün)
 
