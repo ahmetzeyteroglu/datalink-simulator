@@ -1,0 +1,124 @@
+# arq.py modülünün testleri.
+import pytest
+
+from encoding import text_to_bits
+from arq import (
+    split_into_frames,
+    protect_frame,
+    is_frame_valid,
+    strip_check_bits,
+    transmission_seed,
+    stop_and_wait,
+)
+
+
+# ---------------------------------------------------------------------------
+# YARDIMCI FONKSİYONLAR
+# ---------------------------------------------------------------------------
+
+# 5 bit, 2'şerli bölünür: son çerçeve tek bit kalır.
+def test_split_into_frames():
+    assert split_into_frames([1, 0, 1, 1, 0], 2) == [[1, 0], [1, 1], [0]]
+
+
+# Boş liste hiç çerçeve üretmez.
+def test_split_into_frames_empty():
+    assert split_into_frames([], 4) == []
+
+
+# Çerçeve boyutu 0 olamaz.
+def test_split_into_frames_invalid_size():
+    with pytest.raises(ValueError):
+        split_into_frames([1, 0], 0)
+
+
+# Kontrol bitleri eklenip sonra atılınca orijinal veri geri gelmeli.
+@pytest.mark.parametrize("method", ["parity", "crc"])
+def test_protect_and_strip_round_trip(method):
+    data = [1, 0, 1, 1, 0, 0, 1, 0]
+    frame = protect_frame(data, method)
+    assert is_frame_valid(frame, method)
+    assert strip_check_bits(frame, method) == data
+
+
+# Parity 1 bit, CRC-8 ise 8 bit eklemeli.
+def test_protect_frame_lengths():
+    data = [1, 0, 1, 1]
+    assert len(protect_frame(data, "parity")) == 5
+    assert len(protect_frame(data, "crc")) == 12
+
+
+# Tanımsız yöntem hata vermeli.
+def test_unknown_method():
+    with pytest.raises(ValueError):
+        protect_frame([1, 0], "hamming")
+    with pytest.raises(ValueError):
+        is_frame_valid([1, 0], "hamming")
+
+
+# Seed her gönderimde sayaç kadar artmalı; seed yoksa None kalmalı.
+def test_transmission_seed():
+    assert transmission_seed(42, 0) == 42
+    assert transmission_seed(42, 3) == 45
+    assert transmission_seed(None, 3) is None
+
+
+# ---------------------------------------------------------------------------
+# STOP-AND-WAIT
+# ---------------------------------------------------------------------------
+
+# Hatasız kanal: her çerçeve ilk denemede ACK alır.
+def test_stop_and_wait_no_errors():
+    bits = text_to_bits("Hi")          # 16 bit -> 8'lik 2 çerçeve
+    result = stop_and_wait(bits, frame_size=8, error_rate=0.0)
+
+    assert result["success"] is True
+    assert result["received_bits"] == bits
+    assert result["total_transmissions"] == 2
+    assert result["log"] == [
+        {"frame": 0, "attempt": 1, "result": "ACK"},
+        {"frame": 1, "attempt": 1, "result": "ACK"},
+    ]
+
+
+# Her bit bozulursa (error_rate=1.0) 4 veri + 1 parity = 5 bitin hepsi döner.
+# 1'lerin sayısı tek-çift değiştirir, parity her seferinde hatayı yakalar.
+# Sonuç: hiçbir çerçeve geçemez, deneme hakkı biter, iletim durur.
+def test_stop_and_wait_gives_up():
+    result = stop_and_wait([1, 0, 1, 1], frame_size=4, error_rate=1.0,
+                           method="parity", max_attempts=3)
+
+    assert result["success"] is False
+    assert result["received_bits"] == []
+    assert result["total_transmissions"] == 3
+    for entry in result["log"]:
+        assert entry["result"] == "NAK"
+
+
+# İlk çerçeve geçemezse ikinci çerçeve hiç gönderilmemeli.
+def test_stop_and_wait_stops_at_failed_frame():
+    result = stop_and_wait([1, 0, 1, 1, 0, 0, 1, 0], frame_size=4,
+                           error_rate=1.0, method="parity", max_attempts=2)
+
+    for entry in result["log"]:
+        assert entry["frame"] == 0
+
+
+# Gürültülü kanal: bazı çerçeveler tekrar gönderilir ama mesaj eksiksiz ulaşır.
+def test_stop_and_wait_with_noise():
+    bits = [1, 0, 1, 1, 0, 0, 1, 0]
+    result = stop_and_wait(bits, frame_size=4, error_rate=0.1,
+                           method="crc", seed=3)
+
+    assert result["success"] is True
+    assert result["received_bits"] == bits
+    # 2 çerçeve var; tekrar gönderim olduysa toplam 2'den fazla olmalı.
+    assert result["total_transmissions"] > 2
+
+
+# Aynı seed ile çalıştırınca sonuç birebir aynı olmalı (sunumda tekrarlanabilirlik).
+def test_stop_and_wait_same_seed_same_result():
+    bits = text_to_bits("Merhaba")
+    first = stop_and_wait(bits, error_rate=0.05, seed=7)
+    second = stop_and_wait(bits, error_rate=0.05, seed=7)
+    assert first == second

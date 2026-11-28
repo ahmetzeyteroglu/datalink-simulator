@@ -32,7 +32,9 @@ Ayrıntılar için README.md dosyasına bak.
 - [x] channel.py: transmit(bits, error_rate, seed), find_error_positions + testler
 - [x] error_control.py: compute_parity_bit/add_parity/check_parity ("even"/"odd"),
       crc_remainder/add_crc/check_crc (CRC8_POLY varsayılan, CRC3_POLY elle örnek) + testler
-- [ ] arq.py (sıradaki adım)
+- [x] arq.py: yardımcılar (split_into_frames, protect_frame, is_frame_valid,
+      strip_check_bits, transmission_seed) + stop_and_wait + testler
+- [ ] arq.py: go_back_n (sıradaki adım)
 - [ ] app.py
 - GitHub: https://github.com/insidethematrix/datalink-simulator (main dalı)
 
