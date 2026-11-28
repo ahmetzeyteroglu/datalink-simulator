@@ -35,7 +35,11 @@ Ayrıntılar için README.md dosyasına bak.
 - [x] arq.py: yardımcılar (split_into_frames, protect_frame, is_frame_valid,
       strip_check_bits, transmission_seed) + stop_and_wait + testler
 - [x] arq.py: go_back_n (tur tabanlı; log'da ACK/NAK/DISCARD, sonuçta "rounds") + testler
-- [ ] app.py (sıradaki adım)
+- [x] app.py: hesap fonksiyonları (run_simulation, received_text, compute_efficiency,
+      count_results_per_frame, build_frame_chart) + main() arayüzü + testler (AppTest dahil)
+- [ ] Entegrasyon / teslim (README, ekran görüntüleri, rapor) (sıradaki adım)
+- Not: .venv OneDrive içinde; yeniden başlatmadan sonra ilk import (pandas/streamlit)
+  birkaç dakika sürebilir, sonrakiler hızlı.
 - GitHub: https://github.com/insidethematrix/datalink-simulator (main dalı)
 
 ## Çalışma şekli
